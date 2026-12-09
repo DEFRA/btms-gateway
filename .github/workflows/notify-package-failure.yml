@@ -1,0 +1,51 @@
+name: Notify Package Update Status
+
+on:
+  repository_dispatch:
+    types:
+      - internal-package-update-succeeded
+      - internal-package-update-failed
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  notify-pr-author:
+    name: Notify original PR author
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_PR_NUMBER: ${{ github.event.client_payload.sourcePrNumber }}
+      SOURCE_PR_AUTHOR: ${{ github.event.client_payload.sourcePrAuthor }}
+      SOURCE_RUN_URL: ${{ github.event.client_payload.sourceRunUrl }}
+      CONSUMER_REPO: ${{ github.event.client_payload.consumerRepo }}
+      CONSUMER_RUN_URL: ${{ github.event.client_payload.consumerRunUrl }}
+      PACKAGE_ID: ${{ github.event.client_payload.packageId }}
+      PACKAGE_VERSION: ${{ github.event.client_payload.version }}
+      STATUS: ${{ github.event.client_payload.status }}
+    steps:
+      - name: Post status comment on source PR
+        if: env.SOURCE_PR_NUMBER != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_REPO: ${{ github.repository }}
+        shell: pwsh
+        run: |
+          $mention = ''
+          if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_PR_AUTHOR)) {
+            $mention = "@$($env:SOURCE_PR_AUTHOR) "
+          }
+
+          $statusWord = if ($env:STATUS -eq 'success') { 'succeeded' } else { 'failed' }
+
+          $body = @"
+${mention}downstream package update ${statusWord}.
+
+- Consumer repository: `$($env:CONSUMER_REPO)`
+- Package: `$($env:PACKAGE_ID)`
+- Version: `$($env:PACKAGE_VERSION)`
+- Consumer workflow run: $($env:CONSUMER_RUN_URL)
+- Source workflow run: $($env:SOURCE_RUN_URL)
+"@
+
+          gh api -X POST "/repos/$($env:SOURCE_REPO)/issues/$($env:SOURCE_PR_NUMBER)/comments" -f body="$body" | Out-Null

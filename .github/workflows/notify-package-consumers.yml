@@ -1,0 +1,183 @@
+name: Notify Package Consumers
+
+on:
+  workflow_run:
+    workflows:
+      - Publish
+      - Check Pull Request
+    types:
+      - completed
+
+permissions:
+  contents: read
+
+jobs:
+  notify-consumers:
+    name: Notify package consumers
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      (
+        github.event.workflow_run.name == 'Publish' ||
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out published commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Resolve source PR context
+        id: pr-context
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_REPO: ${{ github.repository }}
+          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          WORKFLOW_PR_AUTHOR: ${{ github.event.workflow_run.pull_requests[0].user.login }}
+        shell: pwsh
+        run: |
+          $prNumber = $env:WORKFLOW_PR_NUMBER
+          $prAuthor = $env:WORKFLOW_PR_AUTHOR
+
+          if ([string]::IsNullOrWhiteSpace($prNumber) -and $env:WORKFLOW_EVENT -eq 'push') {
+            $prData = gh api "/repos/$($env:SOURCE_REPO)/commits/$($env:HEAD_SHA)/pulls" -H "Accept: application/vnd.github+json" | ConvertFrom-Json
+            $mergedPr = @($prData | Where-Object { $null -ne $_.merged_at })[0]
+
+            if ($null -ne $mergedPr) {
+              $prNumber = [string]$mergedPr.number
+              $prAuthor = [string]$mergedPr.user.login
+            }
+          }
+
+          "pr_number=$prNumber" >> $env:GITHUB_OUTPUT
+          "pr_author=$prAuthor" >> $env:GITHUB_OUTPUT
+
+      - name: Discover published package ids and versions
+        id: packages
+        env:
+          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW_RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          SOURCE_PR_NUMBER: ${{ steps.pr-context.outputs.pr_number }}
+        shell: pwsh
+        run: |
+          $packages = @()
+
+          function Get-FirstValue {
+            param(
+              [array]$PropertyGroups,
+              [string]$PropertyName
+            )
+
+            foreach ($group in $PropertyGroups) {
+              $value = $group.$PropertyName
+              if ($null -ne $value -and -not [string]::IsNullOrWhiteSpace($value)) {
+                Write-Host "Version found - $value"
+                return [string]$value
+              }
+            }
+
+            return $null
+          }
+
+          Get-ChildItem -Path ./src -Recurse -Filter '*.csproj' | ForEach-Object {
+            [xml]$project = Get-Content $_.FullName
+            $propertyGroups = @($project.Project.PropertyGroup)
+            $isPackable = Get-FirstValue -PropertyGroups $propertyGroups -PropertyName IsPackable
+
+            if ($isPackable -ne 'true') {
+              Write-Host "Project is not packable - exiting"
+              return
+            }
+
+            $packageId = Get-FirstValue -PropertyGroups $propertyGroups -PropertyName PackageId
+            $versionPrefix = Get-FirstValue -PropertyGroups $propertyGroups -PropertyName VersionPrefix
+
+            if ([string]::IsNullOrWhiteSpace($packageId) -or [string]::IsNullOrWhiteSpace($versionPrefix)) {
+              return
+            }
+
+            $packageVersion = $versionPrefix
+            if ($env:WORKFLOW_EVENT -eq 'pull_request' -and -not [string]::IsNullOrWhiteSpace($env:SOURCE_PR_NUMBER) -and -not [string]::IsNullOrWhiteSpace($env:WORKFLOW_RUN_NUMBER)) {
+              $packageVersion = "$versionPrefix-pr-$($env:SOURCE_PR_NUMBER).$($env:WORKFLOW_RUN_NUMBER)"
+            }
+
+            $packages += @{
+              packageId = $packageId
+              version = $packageVersion
+            }
+          }
+
+          if ($packages.Count -eq 0) {
+            "packages=[]" >> $env:GITHUB_OUTPUT
+            return
+          }
+
+          $json = @($packages) | ConvertTo-Json -Compress
+          "packages=$json" >> $env:GITHUB_OUTPUT
+
+      - name: Dispatch update events
+        env:
+          GH_TOKEN: ${{ secrets.ORG_AUTOMATION_TOKEN }}
+          PACKAGE_DATA: ${{ steps.packages.outputs.packages }}
+          SOURCE_REPO: ${{ github.repository }}
+          ORG_NAME: ${{ github.repository_owner }}
+          SOURCE_PR_NUMBER: ${{ steps.pr-context.outputs.pr_number }}
+          SOURCE_PR_AUTHOR: ${{ steps.pr-context.outputs.pr_author }}
+          SOURCE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
+            throw "ORG_AUTOMATION_TOKEN is not set. Add a PAT with repo scope to dispatch workflows across repositories."
+          }
+
+          if ([string]::IsNullOrWhiteSpace($env:PACKAGE_DATA) -or $env:PACKAGE_DATA -eq '[]') {
+            Write-Host "No packable packages found."
+            exit 0
+          }
+
+          $packages = @($env:PACKAGE_DATA | ConvertFrom-Json)
+          $notified = [System.Collections.Generic.HashSet[string]]::new()
+
+          foreach ($package in $packages) {
+            $packageId = [string]$package.packageId
+            $packageVersion = [string]$package.version
+
+            if ([string]::IsNullOrWhiteSpace($packageId) -or [string]::IsNullOrWhiteSpace($packageVersion)) {
+              continue
+            }
+
+            $query = "$packageId in:file org:$($env:ORG_NAME) path:.csproj"
+            Write-Host "Searching consumers for $packageId@$packageVersion"
+
+            $repos = @(gh api --paginate /search/code -f q="$query" -f per_page=100 --jq '.items[].repository.full_name' | Sort-Object -Unique)
+
+            if ($repos.Count -eq 0) {
+              Write-Host "No consumers found for $packageId"
+              continue
+            }
+
+            foreach ($repo in $repos) {
+              if ([string]::IsNullOrWhiteSpace($repo) -or $repo -eq $env:SOURCE_REPO) {
+                continue
+              }
+
+              $key = "$repo|$packageId|$packageVersion"
+              if (-not $notified.Add($key)) {
+                continue
+              }
+
+              $payload = @{
+                packageId = $packageId
+                version = $packageVersion
+                sourceRepo = $env:SOURCE_REPO
+                sourcePrNumber = $env:SOURCE_PR_NUMBER
+                sourcePrAuthor = $env:SOURCE_PR_AUTHOR
+                sourceRunUrl = $env:SOURCE_RUN_URL
+              } | ConvertTo-Json -Compress
+
+              Write-Host "Dispatching update-internal-package to $repo for $packageId@$packageVersion"
+              gh api -X POST "/repos/$repo/dispatches" -f event_type='update-internal-package' -f client_payload="$payload" | Out-Null
+            }
+          }

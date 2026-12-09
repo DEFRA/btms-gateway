@@ -14,7 +14,12 @@ permissions:
 jobs:
   notify-consumers:
     name: Notify package consumers
-    if: github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      (
+        github.event.workflow_run.name == 'Publish' ||
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Check out published commit

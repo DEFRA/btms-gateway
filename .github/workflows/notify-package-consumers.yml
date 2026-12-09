@@ -81,7 +81,7 @@ jobs:
             return $null
           }
 
-          Get-ChildItem -Path src -Recurse -Filter *.csproj | ForEach-Object {
+          Get-ChildItem -Path ./src -Recurse -Filter '*.csproj' | ForEach-Object {
             [xml]$project = Get-Content $_.FullName
             $propertyGroups = @($project.Project.PropertyGroup)
             $isPackable = Get-FirstValue -PropertyGroups $propertyGroups -PropertyName IsPackable

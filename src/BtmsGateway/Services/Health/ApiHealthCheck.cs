@@ -30,14 +30,14 @@ public class ApiHealthCheck<T>(string name, string checkEndpoint, T options, ILo
         }
         catch (TaskCanceledException ex)
         {
-            logger.LogWarning(ex, "HEALTH - Retrieving API URL timed out for API {API}", name);
+            logger.LogInformation(ex, "HEALTH - Retrieving API URL timed out for API {API}", name);
             exception = new TimeoutException(
                 $"The API check was cancelled, probably because it timed out after {ConfigureHealthChecks.Timeout.TotalSeconds} seconds"
             );
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "HEALTH - Retrieving API URL failed for API {API}", name);
+            logger.LogInformation(ex, "HEALTH - Retrieving API URL failed for API {API}", name);
             exception = ex;
         }
 

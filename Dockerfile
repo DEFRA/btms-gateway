@@ -14,7 +14,7 @@ RUN apt update && \
     apt install dnsutils -y && \
     apt install iputils-ping -y && \
     apt-get clean && \
-    rm -rf /var/lib/apt/lists/*  && \
+    rm -rf /var/lib/apt/lists/* && \
     rm -f /usr/bin/pebble && \
     rm -rf /var/lib/pebble
 

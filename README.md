@@ -26,7 +26,7 @@ The available health endpoints can be viewed by visiting the swagger endpoint <c
 
 ### Prerequisites
 
-- .NET 9 SDK
+- .NET 11 SDK
 - NSLookup and Dig for performing health checks
 - Docker
   - For testing locally using SNS/SQS queues setup with localstack

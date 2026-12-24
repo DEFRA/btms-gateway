@@ -24,7 +24,7 @@ public class ProcessingErrorConsumer(
 
         if (message.Resource is null)
         {
-            logger.LogWarning("{MRN} Processing Error Resource Event contained a null resource.", mrn);
+            logger.LogInformation("{MRN} Processing Error Resource Event contained a null resource.", mrn);
             return;
         }
 
@@ -38,7 +38,7 @@ public class ProcessingErrorConsumer(
 
             if (latestProcessingError is null)
             {
-                logger.LogWarning("{MRN} Processing Errors contained no processing errors.", mrn);
+                logger.LogInformation("{MRN} Processing Errors contained no processing errors.", mrn);
                 return;
             }
 
@@ -85,7 +85,7 @@ public class ProcessingErrorConsumer(
         }
         catch (ConflictException ex)
         {
-            logger.LogWarning(ex, "{MRN} Failed to process processing error resource event.", mrn);
+            logger.LogInformation(ex, "{MRN} Failed to process processing error resource event.", mrn);
             throw new ConflictException($"{mrn} Failed to process processing error resource event.", ex);
         }
         catch (Exception ex)

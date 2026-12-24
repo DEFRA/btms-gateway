@@ -70,9 +70,27 @@ public static class WebApplicationBuilderExtensions
                 && x.Properties.TryGetValue("SourceContext", out var sourceContext)
                 && sourceContext.ToString().Contains("SlimMessageBus.Host.AmazonSQS.SqsQueueConsumer")
                 && x.MessageTemplate.Text.StartsWith("Message processing error")
-            );
+            )
+            .Filter.ByExcluding(IsSuppressedFrameworkStartupWarning);
 
         if (!string.IsNullOrWhiteSpace(serviceVersion))
             config.Enrich.WithProperty("service.version", serviceVersion);
     }
+
+    // Framework warnings logged once at startup that are expected in our container environment
+    // (URLS set by the platform, data protection unused) and so are noise rather than actionable.
+    private static readonly string[] s_suppressedFrameworkStartupWarnings =
+    [
+        "Overriding HTTP_PORTS",
+        "No XML encryptor configured",
+        "Storing keys in a directory",
+    ];
+
+    private static bool IsSuppressedFrameworkStartupWarning(LogEvent logEvent) =>
+        logEvent.Level == LogEventLevel.Warning
+        && logEvent.Properties.TryGetValue("SourceContext", out var sourceContext)
+        && sourceContext.ToString().StartsWith("\"Microsoft.AspNetCore.")
+        && s_suppressedFrameworkStartupWarnings.Any(prefix =>
+            logEvent.MessageTemplate.Text.StartsWith(prefix, StringComparison.Ordinal)
+        );
 }

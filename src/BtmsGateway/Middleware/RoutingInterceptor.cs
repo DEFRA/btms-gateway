@@ -62,7 +62,7 @@ public class RoutingInterceptor(
             {
                 // Log as Warning as we won't do anything with it at this point, and we don't want additional errors causing potential alerts.
                 // The upstream system needs to sort out the invalid request
-                logger.LogWarning(ex, "Invalid SOAP Message");
+                logger.LogInformation(ex, "Invalid SOAP Message");
                 await PopulateInvalidSoapResponse(context);
                 throw new RoutingException("Invalid SOAP Message", ex);
             }
@@ -165,7 +165,7 @@ public class RoutingInterceptor(
     {
         if (!routingResult.RouteFound)
         {
-            logger.LogWarning(
+            logger.LogInformation(
                 "{ContentCorrelationId} {MessageReference} {Version} {Action} not supported for [{HttpString}]",
                 messageData.ContentMap.CorrelationId,
                 messageData.ContentMap.MessageReference,

@@ -29,14 +29,14 @@ public class TopicHealthCheck(
         }
         catch (TaskCanceledException ex)
         {
-            logger.LogWarning(ex, "HEALTH - Retrieving attributes timed out for topic {Arn}", topicArn);
+            logger.LogInformation(ex, "HEALTH - Retrieving attributes timed out for topic {Arn}", topicArn);
             exception = new TimeoutException(
                 $"The topic check was cancelled, probably because it timed out after {ConfigureHealthChecks.Timeout.TotalSeconds} seconds"
             );
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "HEALTH - Retrieving attributes failed for topic {Arn}", topicArn);
+            logger.LogInformation(ex, "HEALTH - Retrieving attributes failed for topic {Arn}", topicArn);
             exception = ex;
         }
 

@@ -33,7 +33,7 @@ public partial class CircuitBreakerHealthCheckPublisher(
 
     #region Logging
 
-    [LoggerMessage(EventId = 0, Level = LogLevel.Warning, Message = "Circuit breaker tripped. Consumers paused.")]
+    [LoggerMessage(EventId = 0, Level = LogLevel.Information, Message = "Circuit breaker tripped. Consumers paused.")]
     private partial void LogCircuitTripped();
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Circuit breaker restored. Consumers resumed.")]

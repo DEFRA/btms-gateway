@@ -84,7 +84,7 @@ public class ClearanceDecisionConsumer(
         }
         catch (ConflictException ex)
         {
-            logger.LogWarning(ex, "{MRN} Failed to process clearance decision resource event.", mrn);
+            logger.LogInformation(ex, "{MRN} Failed to process clearance decision resource event.", mrn);
             throw new ConflictException($"{mrn} Failed to process clearance decision resource event.", ex);
         }
         catch (Exception ex)

@@ -55,7 +55,7 @@ public class QueueSender(
         }
         catch (InvalidSoapException ex)
         {
-            logger.LogWarning(
+            logger.LogInformation(
                 ex,
                 "{ContentCorrelationId} {MessageReference} Invalid SOAP message",
                 messageData.ContentMap.CorrelationId,

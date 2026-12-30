@@ -33,8 +33,8 @@ jobs:
       contents: read
     uses: DEFRA/trade-imports-common/.github/workflows/trade-imports-sonarcloud.yml@cdms-1858-common-workflows #Update to main once Common PR merged
     with:
-      sonar-project-key: DEFRA_trade-imports-data-api
-      test-projects: Api.Client.Tests Api.Tests Data.Tests
+      sonar-project-key: DEFRA_btms-gateway
+      test-projects: BtmsGateway.Test BtmsGateway.Contract.Test
       use-defra-nuget: true
     needs: pr-validator
     secrets: inherit

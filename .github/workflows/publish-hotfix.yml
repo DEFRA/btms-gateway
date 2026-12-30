@@ -18,4 +18,6 @@ jobs:
     if: github.run_number != 1
     name: CDP-build-hotfix-workflow
     uses: DEFRA/trade-imports-common/.github/workflows/trade-imports-publish-hotfix.yml@cdms-1858-common-workflows #Update to main once Common PR merged
+    with:
+      update-nuget-config: true
     secrets: inherit
